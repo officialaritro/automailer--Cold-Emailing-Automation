@@ -1,13 +1,7 @@
 import React, { useState } from "react";
-import { Mail, X, ChevronLeft, ChevronRight, Send } from "lucide-react";
-
-interface Contact {
-  id: number;
-  name: string;
-  email: string;
-  title: string;
-  company: string;
-}
+import { Mail, X, ChevronLeft, ChevronRight, ArrowRight, Code } from "lucide-react";
+import { Contact } from "../types/Contact";
+import { cn } from "../lib/utils";
 
 interface EmailPreviewProps {
   contacts: Contact[];
@@ -28,127 +22,84 @@ const EmailPreview: React.FC<EmailPreviewProps> = ({
   onClose,
   isModal = false,
 }) => {
-  const [currentContactIndex, setCurrentContactIndex] = useState(0);
-  const [viewMode, setViewMode] = useState<"preview" | "code">("preview");
+  const [index, setIndex] = useState(0);
+  const [viewMode, setViewMode] = useState<"preview" | "raw">("preview");
 
-  const currentContact = contacts[currentContactIndex];
-  const personalizedSubject = personalizeEmail(subject, currentContact);
-  const personalizedTemplate = personalizeEmail(template, currentContact);
+  const contact = contacts[index];
+  if (!contact) return null;
 
-  const nextContact = () => {
-    setCurrentContactIndex((prev) => (prev + 1) % contacts.length);
-  };
+  const pSubject = personalizeEmail(subject, contact);
+  const pBody = personalizeEmail(template, contact);
 
-  const prevContact = () => {
-    setCurrentContactIndex(
-      (prev) => (prev - 1 + contacts.length) % contacts.length
-    );
-  };
+  const next = () => setIndex((i) => (i + 1) % contacts.length);
+  const prev = () => setIndex((i) => (i - 1 + contacts.length) % contacts.length);
 
   const content = (
-    <div
-      className={`max-w-6xl mx-auto ${
-        isModal ? "max-h-[80vh] overflow-y-auto" : ""
-      }`}
-    >
-      <div className="text-center mb-8">
-        <h2 className="text-3xl font-bold text-gray-900 mb-4">
-          Preview Your Emails
-        </h2>
-        <p className="text-gray-600">
-          See how your personalized emails will look for each contact before
-          sending.
+    <div className={cn(isModal && "max-h-[75vh] overflow-y-auto")}>
+      <div className="mb-6">
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground">Preview Emails</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          See how your personalized emails will look before sending.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Email Preview */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Email preview */}
         <div className="lg:col-span-2">
-          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-lg">
-            {/* Email Header */}
-            <div className="bg-gray-50 px-6 py-4 border-b border-gray-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center">
-                  <Mail className="h-5 w-5 text-gray-500 mr-2" />
-                  <span className="font-medium text-gray-900">
-                    Email Preview
-                  </span>
-                </div>
-                <div className="flex space-x-2">
-                  <button
-                    onClick={() => setViewMode("preview")}
-                    className={`px-3 py-1 rounded-md text-sm font-medium ${
-                      viewMode === "preview"
-                        ? "bg-blue-100 text-blue-700"
-                        : "text-gray-500 hover:text-gray-700"
-                    }`}
-                  >
-                    Preview
-                  </button>
-                  <button
-                    onClick={() => setViewMode("code")}
-                    className={`px-3 py-1 rounded-md text-sm font-medium ${
-                      viewMode === "code"
-                        ? "bg-blue-100 text-blue-700"
-                        : "text-gray-500 hover:text-gray-700"
-                    }`}
-                  >
-                    Code
-                  </button>
-                </div>
+          <div className="surface-raised overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border px-5 py-3">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Mail className="size-4" />
+                <span>Email preview</span>
+              </div>
+              <div className="flex gap-1 rounded-md bg-muted p-0.5">
+                <button
+                  onClick={() => setViewMode("preview")}
+                  className={cn(
+                    "px-3 py-1 text-xs font-medium rounded transition-colors",
+                    viewMode === "preview" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
+                  )}
+                >
+                  Rendered
+                </button>
+                <button
+                  onClick={() => setViewMode("raw")}
+                  className={cn(
+                    "px-3 py-1 text-xs font-medium rounded transition-colors flex items-center gap-1",
+                    viewMode === "raw" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
+                  )}
+                >
+                  <Code className="size-3" /> Raw
+                </button>
               </div>
             </div>
 
-            {/* Email Content */}
-            <div className="p-6">
+            <div className="p-5">
               {viewMode === "preview" ? (
                 <div className="space-y-4">
-                  {/* Email Headers */}
-                  <div className="border-b border-gray-200 pb-4">
-                    <div className="grid grid-cols-1 gap-2 text-sm">
-                      <div className="flex">
-                        <span className="w-16 text-gray-500 font-medium">
-                          To:
-                        </span>
-                        <span className="text-gray-900">
-                          {currentContact.email}
-                        </span>
-                      </div>
-                      <div className="flex">
-                        <span className="w-16 text-gray-500 font-medium">
-                          Subject:
-                        </span>
-                        <span className="text-gray-900 font-medium">
-                          {personalizedSubject}
-                        </span>
-                      </div>
+                  <div className="space-y-2 border-b border-border pb-4">
+                    <div className="flex gap-2 text-sm">
+                      <span className="w-14 shrink-0 text-muted-foreground">To:</span>
+                      <span className="text-foreground">{contact.email}</span>
+                    </div>
+                    <div className="flex gap-2 text-sm">
+                      <span className="w-14 shrink-0 text-muted-foreground">Subject:</span>
+                      <span className="font-medium text-foreground">{pSubject}</span>
                     </div>
                   </div>
-
-                  {/* Email Body */}
-                  <div className="prose max-w-none">
-                    <div className="whitespace-pre-wrap text-gray-800 leading-relaxed">
-                      {personalizedTemplate}
-                    </div>
+                  <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/80 font-sans">
+                    {pBody}
                   </div>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Subject
-                    </label>
-                    <code className="block w-full p-3 bg-gray-100 rounded-lg text-sm font-mono text-gray-800">
-                      {personalizedSubject}
-                    </code>
+                    <p className="text-xs text-muted-foreground mb-1">Subject</p>
+                    <pre className="text-xs font-mono bg-muted p-3 rounded-lg overflow-x-auto text-foreground">{pSubject}</pre>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Template
-                    </label>
-                    <pre className="block w-full p-3 bg-gray-100 rounded-lg text-sm font-mono text-gray-800 whitespace-pre-wrap overflow-x-auto">
-                      {personalizedTemplate}
-                    </pre>
+                    <p className="text-xs text-muted-foreground mb-1">Body</p>
+                    <pre className="text-xs font-mono bg-muted p-3 rounded-lg overflow-x-auto text-foreground whitespace-pre-wrap">{pBody}</pre>
                   </div>
                 </div>
               )}
@@ -157,137 +108,71 @@ const EmailPreview: React.FC<EmailPreviewProps> = ({
         </div>
 
         {/* Sidebar */}
-        <div className="space-y-6">
-          {/* Contact Navigation */}
-          <div className="bg-white border border-gray-200 rounded-xl p-6">
-            <h3 className="font-medium text-gray-900 mb-4">Current Contact</h3>
-            <div className="bg-gradient-to-r from-blue-50 to-green-50 rounded-lg p-4 mb-4">
-              <div className="text-sm space-y-2">
-                <div>
-                  <span className="font-medium text-gray-700">Name:</span>
-                  <span className="ml-2 text-gray-900">
-                    {currentContact.name}
-                  </span>
+        <div className="space-y-4">
+          {/* Contact card */}
+          <div className="surface-raised p-4">
+            <h3 className="text-sm font-medium text-foreground mb-3">Current contact</h3>
+            <div className="space-y-2.5 text-sm">
+              {[
+                { label: "Name", value: contact.name },
+                { label: "Company", value: contact.company },
+                { label: "Title", value: contact.title },
+                { label: "Email", value: contact.email },
+              ].map((field) => (
+                <div key={field.label} className="flex justify-between">
+                  <span className="text-muted-foreground">{field.label}</span>
+                  <span className="font-medium text-foreground truncate ml-3">{field.value}</span>
                 </div>
-                <div>
-                  <span className="font-medium text-gray-700">Company:</span>
-                  <span className="ml-2 text-gray-900">
-                    {currentContact.company}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-medium text-gray-700">Title:</span>
-                  <span className="ml-2 text-gray-900">
-                    {currentContact.title}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-medium text-gray-700">Email:</span>
-                  <span className="ml-2 text-gray-900">
-                    {currentContact.email}
-                  </span>
-                </div>
-              </div>
+              ))}
             </div>
 
-            {/* Navigation Controls */}
-            <div className="flex items-center justify-between">
-              <button
-                onClick={prevContact}
-                disabled={contacts.length <= 1}
-                className="flex items-center px-3 py-2 text-gray-600 hover:text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft className="h-4 w-4 mr-1" />
-                Previous
+            <div className="flex items-center justify-between mt-4 pt-3 border-t border-border">
+              <button onClick={prev} disabled={contacts.length <= 1} className="btn-ghost btn-sm disabled:opacity-30">
+                <ChevronLeft className="size-3.5" /> Prev
               </button>
-
-              <span className="text-sm text-gray-500">
-                {currentContactIndex + 1} of {contacts.length}
-              </span>
-
-              <button
-                onClick={nextContact}
-                disabled={contacts.length <= 1}
-                className="flex items-center px-3 py-2 text-gray-600 hover:text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Next
-                <ChevronRight className="h-4 w-4 ml-1" />
+              <span className="text-xs text-muted-foreground tabular-nums">{index + 1} / {contacts.length}</span>
+              <button onClick={next} disabled={contacts.length <= 1} className="btn-ghost btn-sm disabled:opacity-30">
+                Next <ChevronRight className="size-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Personalization Summary */}
-          <div className="bg-white border border-gray-200 rounded-xl p-6">
-            <h3 className="font-medium text-gray-900 mb-4">
-              Personalization Applied
-            </h3>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-600">Variables replaced:</span>
-                <span className="font-medium text-green-600">4/4</span>
-              </div>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <code className="bg-gray-100 px-2 py-1 rounded text-xs">
-                    {"{name}"}
-                  </code>
-                  <span className="text-gray-600">✓</span>
+          {/* Variables */}
+          <div className="surface-raised p-4">
+            <h3 className="text-sm font-medium text-foreground mb-3">Variables replaced</h3>
+            <div className="space-y-1.5">
+              {["{name}", "{company}", "{title}", "{email}"].map((v) => (
+                <div key={v} className="flex items-center justify-between text-xs">
+                  <code className="font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{v}</code>
+                  <span className="text-success">✓</span>
                 </div>
-                <div className="flex justify-between">
-                  <code className="bg-gray-100 px-2 py-1 rounded text-xs">
-                    {"{company}"}
-                  </code>
-                  <span className="text-gray-600">✓</span>
-                </div>
-                <div className="flex justify-between">
-                  <code className="bg-gray-100 px-2 py-1 rounded text-xs">
-                    {"{title}"}
-                  </code>
-                  <span className="text-gray-600">✓</span>
-                </div>
-                <div className="flex justify-between">
-                  <code className="bg-gray-100 px-2 py-1 rounded text-xs">
-                    {"{email}"}
-                  </code>
-                  <span className="text-gray-600">✓</span>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
-
-          {/* Actions */}
-          {!isModal && onNext && (
-            <button
-              onClick={onNext}
-              className="w-full px-4 py-3 bg-gradient-to-r from-blue-600 to-green-600 text-white rounded-xl hover:from-blue-700 hover:to-green-700 transition-all duration-300 font-medium flex items-center justify-center shadow-lg hover:shadow-xl"
-            >
-              <Send className="h-4 w-4 mr-2" />
-              Configure Campaign
-            </button>
-          )}
         </div>
       </div>
+
+      {!isModal && onNext && (
+        <div className="mt-6 flex justify-end">
+          <button onClick={onNext} className="btn-lg btn-primary">
+            Configure Campaign <ArrowRight className="size-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 
   if (isModal) {
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-2xl shadow-2xl max-w-6xl w-full max-h-[90vh] overflow-y-auto">
-          <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 rounded-t-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-semibold text-gray-900">
-                Email Preview
-              </h3>
-              {onClose && (
-                <button
-                  onClick={onClose}
-                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-                >
-                  <X className="h-5 w-5 text-gray-500" />
-                </button>
-              )}
-            </div>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onClose}>
+        <div className="surface-overlay w-full max-w-5xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card/95 backdrop-blur px-6 py-3">
+            <h3 className="font-semibold text-foreground">Email Preview</h3>
+            {onClose && (
+              <button onClick={onClose} className="btn-ghost btn-sm">
+                <X className="size-4" />
+              </button>
+            )}
           </div>
           <div className="p-6">{content}</div>
         </div>

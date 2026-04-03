@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Mail, Shield, AlertCircle, CheckCircle, LogOut } from "lucide-react";
+import { type ComponentType } from "react";
 import { EmailService } from "../services/emailService";
 import { GmailProvider } from "../services/gmailProvider";
 import { OutlookProvider } from "../services/outlookProvider";
@@ -20,9 +21,9 @@ const EmailAuthentication: React.FC<EmailAuthenticationProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   // You need to set these in your environment variables or config
-  const GMAIL_CLIENT_ID = process.env.REACT_APP_GMAIL_CLIENT_ID || "";
-  const GMAIL_API_KEY = process.env.REACT_APP_GMAIL_API_KEY || "";
-  const OUTLOOK_CLIENT_ID = process.env.REACT_APP_OUTLOOK_CLIENT_ID || "";
+  const GMAIL_CLIENT_ID = import.meta.env.VITE_GMAIL_CLIENT_ID || "";
+  const GMAIL_API_KEY = import.meta.env.VITE_GMAIL_API_KEY || "";
+  const OUTLOOK_CLIENT_ID = import.meta.env.VITE_OUTLOOK_CLIENT_ID || "";
 
   useEffect(() => {
     // Initialize the appropriate provider
@@ -82,13 +83,13 @@ const EmailAuthentication: React.FC<EmailAuthenticationProps> = ({
       return {
         name: "Gmail",
         color: "bg-red-500",
-        icon: "📧",
+        Icon: Mail as ComponentType<{ className?: string }>,
       };
     } else {
       return {
         name: "Outlook",
         color: "bg-blue-500",
-        icon: "📮",
+        Icon: Mail as ComponentType<{ className?: string }>,
       };
     }
   };
@@ -138,9 +139,9 @@ const EmailAuthentication: React.FC<EmailAuthenticationProps> = ({
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center">
           <div
-            className={`w-10 h-10 ${providerInfo.color} rounded-lg flex items-center justify-center text-white text-lg mr-3`}
+            className={`w-10 h-10 ${providerInfo.color} rounded-lg flex items-center justify-center mr-3`}
           >
-            {providerInfo.icon}
+            <providerInfo.Icon className="h-5 w-5 text-white" />
           </div>
           <div>
             <h3 className="font-semibold text-gray-900 dark:text-gray-100">

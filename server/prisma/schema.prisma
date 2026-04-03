@@ -1,0 +1,233 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Better Auth Models ──────────────────────────────────────────────
+
+model User {
+  id                String          @id @default(cuid())
+  name              String
+  email             String          @unique
+  emailVerified     Boolean         @default(false)
+  image             String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  role              String?
+  twoFactorEnabled  Boolean         @default(false)
+  sessions          Session[]
+  accounts          Account[]
+  campaigns         Campaign[]
+  gmailToken        GmailToken?
+  outlookToken      OutlookToken?
+  subscription      Subscription?
+  twoFactor         TwoFactor?
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("session")
+}
+
+model Account {
+  id                   String   @id @default(cuid())
+  accountId            String
+  providerId           String
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken          String?
+  refreshToken         String?
+  idToken              String?
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                String?
+  password             String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("verification")
+}
+
+model TwoFactor {
+  id          String @id @default(cuid())
+  secret      String
+  backupCodes String
+  userId      String @unique
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("twoFactor")
+}
+
+// ── App Models ───────────────────────────────────────────────────────
+
+model GmailToken {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken  String
+  refreshToken String
+  expiresAt    DateTime
+  scope        String   @default("https://www.googleapis.com/auth/gmail.send")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("gmail_token")
+}
+
+model OutlookToken {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken  String
+  refreshToken String
+  expiresAt    DateTime
+  scope        String   @default("https://graph.microsoft.com/Mail.Send")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("outlook_token")
+}
+
+model Campaign {
+  id              String            @id @default(uuid())
+  userId          String
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  status          CampaignStatus    @default(DRAFT)
+  provider        EmailProvider
+  delaySeconds    Int               @default(5)
+  totalContacts   Int               @default(0)
+  sentCount       Int               @default(0)
+  openedCount     Int               @default(0)
+  bouncedCount    Int               @default(0)
+  subjectTemplate String
+  bodyTemplate    String
+  fromName        String?
+  fromEmail       String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  startedAt       DateTime?
+  completedAt     DateTime?
+  contacts        CampaignContact[]
+  emailLogs       EmailLog[]
+
+  @@index([userId, status])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("campaign")
+}
+
+model CampaignContact {
+  id          String        @id @default(uuid())
+  campaignId  String
+  campaign    Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name        String
+  email       String
+  title       String
+  company     String
+  status      ContactStatus @default(PENDING)
+  sentAt      DateTime?
+  openedAt    DateTime?
+  error       String?
+  createdAt   DateTime      @default(now())
+
+  @@index([campaignId, status])
+  @@index([email])
+  @@map("campaign_contact")
+}
+
+model EmailLog {
+  id           String      @id @default(uuid())
+  campaignId   String
+  campaign     Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactEmail String
+  subject      String
+  status       EmailStatus
+  messageId    String?
+  error        String?
+  timestamp    DateTime    @default(now())
+
+  @@index([campaignId, timestamp(sort: Desc)])
+  @@map("email_log")
+}
+
+model Subscription {
+  id               String      @id @default(uuid())
+  userId           String      @unique
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan             Plan        @default(FREE)
+  status           SubStatus   @default(ACTIVE)
+  stripeCustomerId String?
+  stripeSubId      String?
+  currentPeriodEnd DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@map("subscription")
+}
+
+enum CampaignStatus {
+  DRAFT
+  SENDING
+  PAUSED
+  COMPLETED
+  FAILED
+}
+
+enum EmailProvider {
+  GMAIL
+  OUTLOOK
+}
+
+enum ContactStatus {
+  PENDING
+  SENT
+  OPENED
+  BOUNCED
+  FAILED
+}
+
+enum EmailStatus {
+  SENT
+  FAILED
+  OPENED
+  BOUNCED
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum SubStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+  PAST_DUE
+}

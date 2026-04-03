@@ -1,14 +1,14 @@
-import React, { useCallback, useState } from "react";
-import { Upload, FileText, AlertCircle, CheckCircle } from "lucide-react";
-import * as XLSX from "xlsx";
+import React, { useCallback, useState, useRef } from "react";
+import { UploadCloud, FileSpreadsheet, FileText, Table, AlertCircle, Check, Loader2 } from "lucide-react";
+import { Contact } from "../types/Contact";
+import { parseFile, getAllAcceptedExtensions } from "../services/fileParser";
+import { cn } from "../lib/utils";
 
-interface Contact {
-  id: number;
-  name: string;
-  email: string;
-  title: string;
-  company: string;
-}
+const FORMATS = [
+  { label: "Excel", ext: ".xlsx, .xls", icon: Table },
+  { label: "CSV", ext: ".csv", icon: FileText },
+  { label: "PDF", ext: ".pdf", icon: FileSpreadsheet },
+];
 
 interface FileUploadProps {
   onContactsUploaded: (contacts: Contact[]) => void;
@@ -19,150 +19,35 @@ const FileUpload: React.FC<FileUploadProps> = ({ onContactsUploaded }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
-  const [processingProgress, setProcessingProgress] = useState(0);
-  const [totalRows, setTotalRows] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [contactCount, setContactCount] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const processExcelFile = useCallback(
+  const processFile = useCallback(
     async (file: File) => {
       setIsProcessing(true);
       setError(null);
-      setProcessingProgress(0);
-      setTotalRows(0);
+      setProgress(0);
+      setContactCount(0);
 
       try {
-        // Read the Excel file
-        const arrayBuffer = await file.arrayBuffer();
-        const workbook = XLSX.read(arrayBuffer, { type: "array" });
+        const result = await parseFile(file, (p) => setProgress(p));
 
-        // Get the first worksheet
-        const worksheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[worksheetName];
-
-        // Convert to JSON
-        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-        if (jsonData.length < 2) {
-          throw new Error(
-            "Excel file appears to be empty or has no data rows."
-          );
+        if (result.errors.length > 0) {
+          setError(result.errors.join(" "));
+          return;
         }
 
-        // Get headers (first row)
-        const headers = jsonData[0] as string[];
-        const dataRows = jsonData.slice(1) as string[][];
-
-        setTotalRows(dataRows.length);
-        setProcessingProgress(0);
-
-        // Find column indices (case-insensitive)
-        const findColumnIndex = (possibleNames: string[]) => {
-          return headers.findIndex((header) =>
-            possibleNames.some((name) =>
-              header?.toLowerCase().includes(name.toLowerCase())
-            )
-          );
-        };
-
-        const nameIndex = findColumnIndex([
-          "name",
-          "full name",
-          "contact name",
-          "person",
-        ]);
-        const emailIndex = findColumnIndex([
-          "email",
-          "e-mail",
-          "mail",
-          "email address",
-        ]);
-        const titleIndex = findColumnIndex([
-          "title",
-          "position",
-          "job title",
-          "role",
-          "designation",
-        ]);
-        const companyIndex = findColumnIndex([
-          "company",
-          "organization",
-          "org",
-          "employer",
-          "firm",
-        ]);
-
-        if (
-          nameIndex === -1 ||
-          emailIndex === -1 ||
-          titleIndex === -1 ||
-          companyIndex === -1
-        ) {
-          throw new Error(
-            `Missing required columns. Found columns: ${headers.join(", ")}. ` +
-              `Required: Name, Email, Title, Company (or similar variations).`
-          );
+        if (result.contacts.length === 0) {
+          setError("No valid contacts found. Ensure the file contains Name, Email, Title, and Company data.");
+          return;
         }
 
-        // Process all rows
-        const contacts: Contact[] = [];
-        let processedCount = 0;
-
-        for (let i = 0; i < dataRows.length; i++) {
-          const row = dataRows[i];
-
-          // Skip empty rows
-          if (
-            !row ||
-            row.every((cell) => !cell || cell.toString().trim() === "")
-          ) {
-            continue;
-          }
-
-          const name = row[nameIndex]?.toString().trim() || "";
-          const email = row[emailIndex]?.toString().trim() || "";
-          const title = row[titleIndex]?.toString().trim() || "";
-          const company = row[companyIndex]?.toString().trim() || "";
-
-          // Skip rows with missing essential data
-          if (!name || !email || !title || !company) {
-            continue;
-          }
-
-          // Basic email validation
-          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-          if (!emailRegex.test(email)) {
-            continue;
-          }
-
-          contacts.push({
-            id: processedCount + 1,
-            name,
-            email,
-            title,
-            company,
-          });
-
-          processedCount++;
-
-          // Update progress for large files
-          if (i % 50 === 0) {
-            setProcessingProgress(Math.round((i / dataRows.length) * 100));
-            await new Promise((resolve) => setTimeout(resolve, 5)); // Small delay to prevent UI blocking
-          }
-        }
-
-        if (contacts.length === 0) {
-          throw new Error(
-            "No valid contacts found in the Excel file. Please check the data format."
-          );
-        }
-
-        onContactsUploaded(contacts);
-      } catch (error) {
-        setError(
-          error instanceof Error
-            ? error.message
-            : "Failed to process the Excel file. Please ensure it contains the required columns: Name, Email, Title, Company."
-        );
+        setUploadedFile(file);
+        setContactCount(result.contacts.length);
+        onContactsUploaded(result.contacts);
+      } catch {
+        setError("Failed to process the file. Please check the format and try again.");
       } finally {
         setIsProcessing(false);
       }
@@ -170,215 +55,168 @@ const FileUpload: React.FC<FileUploadProps> = ({ onContactsUploaded }) => {
     [onContactsUploaded]
   );
 
-  const handleDrag = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  }, []);
-
-  const handleDragIn = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(true);
-  }, []);
-
-  const handleDragOut = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(false);
-  }, []);
-
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
       e.stopPropagation();
       setIsDragOver(false);
 
-      const files = Array.from(e.dataTransfer.files);
-      const excelFile = files.find(
-        (file) =>
-          file.type ===
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
-          file.type === "application/vnd.ms-excel" ||
-          file.name.endsWith(".xlsx") ||
-          file.name.endsWith(".xls")
-      );
+      const file = e.dataTransfer.files[0];
+      if (!file) return;
 
-      if (excelFile) {
-        setUploadedFile(excelFile);
-        processExcelFile(excelFile);
+      const ext = "." + file.name.split(".").pop()?.toLowerCase();
+      const accepted = getAllAcceptedExtensions();
+
+      if (accepted.includes(ext) || file.type.startsWith("text/") || file.type === "application/pdf") {
+        processFile(file);
       } else {
-        setError("Please upload a valid Excel file (.xlsx or .xls)");
+        setError(`Unsupported format. Accepted: ${accepted.join(", ")}`);
       }
     },
-    [processExcelFile]
+    [processFile]
   );
 
   const handleFileInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (file) {
-        setUploadedFile(file);
-        processExcelFile(file);
-      }
+      if (file) processFile(file);
     },
-    [processExcelFile]
+    [processFile]
   );
 
+  const acceptExtensions = getAllAcceptedExtensions().join(",");
+
+  if (uploadedFile && !isProcessing) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <div className="text-center mb-8">
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Contacts Imported</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {contactCount} contacts extracted from {uploadedFile.name}
+          </p>
+        </div>
+
+        <div className="surface-raised p-8 text-center">
+          <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-success/10">
+            <Check className="size-6 text-success" />
+          </div>
+          <h3 className="text-lg font-medium text-foreground">Ready to review</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Your contacts have been validated and are ready for the next step.
+          </p>
+          <div className="mt-6 flex items-center justify-center gap-4 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <FileSpreadsheet className="size-3.5" />
+              {uploadedFile.name}
+            </span>
+            <span className="text-border">|</span>
+            <span>{(uploadedFile.size / 1024).toFixed(1)} KB</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="mx-auto max-w-xl">
       <div className="text-center mb-8">
-        <h2 className="text-3xl font-display font-bold text-gray-900 dark:text-gray-100 mb-4">
-          Upload Your HR Contacts
-        </h2>
-        <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
-          Upload your Excel file containing HR contacts. Make sure it includes
-          columns for Name, Email, Title, and Company.
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground">Import Contacts</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Upload a file with your contact list. We&apos;ll extract and validate the data automatically.
         </p>
       </div>
 
       <div
-        className={`relative border-2 border-dashed rounded-3xl p-12 text-center transition-all duration-300 ${
+        className={cn(
+          "relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-12 transition-all duration-200",
           isDragOver
-            ? "border-primary-500 bg-primary-50 dark:bg-primary-900/20 scale-105"
-            : isProcessing
-            ? "border-yellow-500 bg-yellow-50 dark:bg-yellow-900/20"
+            ? "border-primary bg-primary/5"
             : error
-            ? "border-red-500 bg-red-50 dark:bg-red-900/20"
-            : "border-gray-300 dark:border-dark-600 hover:border-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/10"
-        }`}
-        onDragEnter={handleDragIn}
-        onDragLeave={handleDragOut}
-        onDragOver={handleDrag}
+            ? "border-destructive/50 bg-destructive/5"
+            : "border-border hover:border-primary/50 hover:bg-accent/50",
+          isProcessing && "pointer-events-none opacity-70"
+        )}
+        onDragEnter={(e) => { e.preventDefault(); setIsDragOver(true); }}
+        onDragLeave={(e) => { e.preventDefault(); setIsDragOver(false); }}
+        onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
       >
         <input
+          ref={inputRef}
           type="file"
-          accept=".xlsx,.xls"
+          accept={acceptExtensions}
           onChange={handleFileInput}
-          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+          className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-not-allowed"
           disabled={isProcessing}
         />
 
-        <div className="space-y-4">
-          {isProcessing ? (
-            <>
-              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-yellow-600 mx-auto"></div>
-              <h3 className="text-xl font-semibold text-yellow-700 dark:text-yellow-400">
-                Processing your file...
-              </h3>
-              <p className="text-yellow-600 dark:text-yellow-300">
-                Extracting and validating contact information
-              </p>
-              {totalRows > 0 && (
-                <div className="mt-4 max-w-md mx-auto">
-                  <div className="flex justify-between text-sm text-yellow-600 dark:text-yellow-400 mb-2">
-                    <span>Progress: {processingProgress}%</span>
-                    <span>Processing {totalRows} rows</span>
-                  </div>
-                  <div className="w-full bg-yellow-200 dark:bg-yellow-800 rounded-full h-2">
-                    <div
-                      className="bg-yellow-600 h-2 rounded-full transition-all duration-300"
-                      style={{ width: `${processingProgress}%` }}
-                    ></div>
-                  </div>
-                </div>
-              )}
-              <p className="text-sm text-yellow-500 dark:text-yellow-400 mt-3">
-                This may take a moment for large files (1000+ contacts)
-              </p>
-            </>
-          ) : error ? (
-            <>
-              <AlertCircle className="h-16 w-16 text-red-500 mx-auto" />
-              <h3 className="text-xl font-semibold text-red-700 dark:text-red-400">
-                Upload Error
-              </h3>
-              <p className="text-red-600 dark:text-red-300">{error}</p>
-              <button
-                onClick={() => setError(null)}
-                className="mt-4 px-6 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl transition-all duration-300 font-medium"
-              >
-                Try Again
-              </button>
-            </>
-          ) : uploadedFile ? (
-            <>
-              <CheckCircle className="h-16 w-16 text-green-500 mx-auto" />
-              <h3 className="text-xl font-semibold text-green-700 dark:text-green-400">
-                File Uploaded Successfully
-              </h3>
-              <p className="text-green-600 dark:text-green-300">
-                Contacts have been extracted and validated
-              </p>
-            </>
-          ) : (
-            <>
-              <Upload className="h-16 w-16 text-gray-400 mx-auto" />
-              <h3 className="text-xl font-semibold text-gray-700 dark:text-gray-300">
-                Drop your Excel file here
-              </h3>
-              <p className="text-gray-500 dark:text-gray-400">
-                or click to browse and select a file
-              </p>
-            </>
-          )}
-        </div>
-
-        {!isProcessing && !uploadedFile && (
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-gray-500 dark:text-gray-400">
-            <div className="flex items-center">
-              <FileText className="h-5 w-5 mr-2 text-primary-500" />
-              <span>Excel files (.xlsx, .xls)</span>
+        {isProcessing ? (
+          <div className="text-center">
+            <Loader2 className="mx-auto mb-4 size-8 animate-spin text-muted-foreground" />
+            <p className="text-sm font-medium text-foreground">Processing file...</p>
+            <p className="mt-1 text-xs text-muted-foreground">Extracting contact data</p>
+            <div className="mt-4 w-48">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full bg-primary transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
             </div>
-            <div className="flex items-center">
-              <CheckCircle className="h-5 w-5 mr-2 text-green-500" />
-              <span>Automatic validation</span>
+          </div>
+        ) : error ? (
+          <div className="text-center">
+            <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-destructive/10">
+              <AlertCircle className="size-5 text-destructive" />
             </div>
-            <div className="flex items-center">
-              <Upload className="h-5 w-5 mr-2 text-purple-500" />
-              <span>Drag & drop support</span>
+            <p className="text-sm font-medium text-destructive">{error}</p>
+            <button
+              onClick={() => setError(null)}
+              className="mt-4 btn-secondary btn-sm"
+            >
+              Try Again
+            </button>
+          </div>
+        ) : (
+          <div className="text-center">
+            <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-xl bg-muted">
+              <UploadCloud className="size-6 text-muted-foreground" />
             </div>
+            <p className="text-sm font-medium text-foreground">
+              Drop your file here, or{" "}
+              <span className="text-primary underline underline-offset-2">browse</span>
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Excel, CSV, or PDF up to 10MB
+            </p>
           </div>
         )}
       </div>
 
-      <div className="mt-8 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-2xl p-6">
-        <h4 className="font-semibold text-primary-900 dark:text-primary-100 mb-4">
-          Required Excel Columns:
-        </h4>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-          <div className="bg-white dark:bg-dark-800 p-4 rounded-xl border border-gray-200 dark:border-dark-600 hover:shadow-md transition-shadow duration-300">
-            <span className="font-medium text-gray-900 dark:text-gray-100">
-              Name
-            </span>
-            <p className="text-gray-600 dark:text-gray-400 mt-1">
-              HR person's full name
-            </p>
+      {/* Supported formats */}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        {FORMATS.map((fmt) => (
+          <div
+            key={fmt.label}
+            className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground"
+          >
+            <fmt.icon className="size-3.5" />
+            <span className="font-medium">{fmt.label}</span>
+            <span className="text-muted-foreground/60">{fmt.ext}</span>
           </div>
-          <div className="bg-white dark:bg-dark-800 p-4 rounded-xl border border-gray-200 dark:border-dark-600 hover:shadow-md transition-shadow duration-300">
-            <span className="font-medium text-gray-900 dark:text-gray-100">
-              Email
-            </span>
-            <p className="text-gray-600 dark:text-gray-400 mt-1">
-              Valid email address
-            </p>
-          </div>
-          <div className="bg-white dark:bg-dark-800 p-4 rounded-xl border border-gray-200 dark:border-dark-600 hover:shadow-md transition-shadow duration-300">
-            <span className="font-medium text-gray-900 dark:text-gray-100">
-              Title
-            </span>
-            <p className="text-gray-600 dark:text-gray-400 mt-1">
-              Job title/position
-            </p>
-          </div>
-          <div className="bg-white dark:bg-dark-800 p-4 rounded-xl border border-gray-200 dark:border-dark-600 hover:shadow-md transition-shadow duration-300">
-            <span className="font-medium text-gray-900 dark:text-gray-100">
-              Company
-            </span>
-            <p className="text-gray-600 dark:text-gray-400 mt-1">
-              Company name
-            </p>
-          </div>
+        ))}
+      </div>
+
+      {/* Required fields */}
+      <div className="mt-8 surface-raised p-5">
+        <h4 className="text-sm font-medium text-foreground mb-3">Required columns</h4>
+        <div className="grid grid-cols-2 gap-3">
+          {["Name", "Email", "Title", "Company"].map((field) => (
+            <div key={field} className="flex items-center gap-2 text-xs text-muted-foreground">
+              <div className="size-1.5 rounded-full bg-primary/40" />
+              {field}
+            </div>
+          ))}
         </div>
       </div>
     </div>
